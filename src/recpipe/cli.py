@@ -10,11 +10,12 @@ Design rules shared by all commands:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from . import __version__
-from .audit import audit_tree, write_audit_report
+from .audit import AuditResult, audit_tree, write_audit_report
 from .records import DEFAULT_GLOB
 from .reduce import reduce_tree, write_reduce_report
 from .transform import load_rules, transform_tree, write_transform_report
@@ -43,6 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(p)
     p.add_argument("--strict", action="store_true",
                    help="Exit 1 if duplicates or empty files are found.")
+    p.add_argument("--json", action="store_true",
+                   help="Print the audit summary as a single JSON object.")
 
     p = sub.add_parser("reduce", help="Proportional, distribution-preserving down-sampling.")
     p.add_argument("--input", required=True, type=Path)
@@ -71,21 +74,43 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _cmd_audit(args: argparse.Namespace) -> int:
-    result = audit_tree(args.input, args.marker, args.glob)
+def _audit_json(result: AuditResult) -> str:
+    def relative_paths(group: list[Path]) -> list[str]:
+        return [path.relative_to(result.root).as_posix() for path in group]
+
+    return json.dumps({
+        "files": len(result.files),
+        "records": result.total_records,
+        "bytes": result.total_bytes,
+        "empty_files": [f.relpath.as_posix() for f in result.empty_files],
+        "duplicate_files": [relative_paths(group) for group in result.duplicate_file_groups],
+        "duplicate_folders": [relative_paths(group) for group in result.duplicate_folder_groups],
+    })
+
+
+def _print_audit_summary(result: AuditResult) -> None:
     print(f"files={len(result.files)}  records={result.total_records:,}  "
           f"bytes={result.total_bytes:,}")
     if result.empty_files:
         print(f"empty files: {len(result.empty_files)}")
     for group in result.duplicate_file_groups:
-        rel = ", ".join(str(p.relative_to(args.input)) for p in group)
+        rel = ", ".join(str(p.relative_to(result.root)) for p in group)
         print(f"DUPLICATE FILES ({len(group)}): {rel}")
     for group in result.duplicate_folder_groups:
-        rel = ", ".join(str(p.relative_to(args.input)) for p in group)
+        rel = ", ".join(str(p.relative_to(result.root)) for p in group)
         print(f"DUPLICATE FOLDERS ({len(group)}): {rel}")
+
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    result = audit_tree(args.input, args.marker, args.glob)
+    if args.json:
+        print(_audit_json(result))
+    else:
+        _print_audit_summary(result)
     if args.report:
         write_audit_report(result, args.report)
-        print(f"report: {args.report}")
+        if not args.json:
+            print(f"report: {args.report}")
     return 1 if (args.strict and result.has_findings) else 0
 
 

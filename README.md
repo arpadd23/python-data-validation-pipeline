@@ -97,6 +97,16 @@ DUPLICATE FILES (2): TableTypeA/session_01.txt, TableTypeA_old/session_01.txt
 DUPLICATE FOLDERS (2): TableTypeA, TableTypeA_old
 ```
 
+For scripts and CI, add `--json` to print a single JSON object to stdout.
+It contains `files`, `records`, `bytes`, `empty_files`, `duplicate_files` and
+`duplicate_folders`. Paths are relative to the input root. Each duplicate group
+is a list of paths. You can still write a separate CSV with `--report` and use
+`--strict` to exit with status 1 on findings.
+
+```bash
+recpipe audit --input examples/sample_data --marker "ORDER #" --json > summary.json
+```
+
 **2. Reduce** — keep a proportional, evenly-spaced sample of every file. Dry run by
 default; add `--apply` to write:
 

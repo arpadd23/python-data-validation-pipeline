@@ -34,6 +34,42 @@ def test_audit_strict_flags_empty_files(dataset: Path):
     assert run("audit", "--input", str(dataset), "--marker", MARKER, "--strict") == 1
 
 
+def test_audit_json_with_strict_and_report(tmp_path: Path, capsys):
+    root = tmp_path / "data"
+    content = f"{MARKER}1\r\n".encode()
+    for name in ("current", "old"):
+        (root / name).mkdir(parents=True)
+        (root / name / "one.txt").write_bytes(content)
+    (root / "empty.txt").touch()
+    report = tmp_path / "audit.csv"
+
+    code = run("audit", "--input", str(root), "--marker", MARKER, "--json",
+               "--strict", "--report", str(report))
+
+    assert code == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "files": 3,
+        "records": 2,
+        "bytes": 2 * len(content),
+        "empty_files": ["empty.txt"],
+        "duplicate_files": [["current/one.txt", "old/one.txt"]],
+        "duplicate_folders": [["current", "old"]],
+    }
+    assert report.is_file()
+
+
+def test_audit_json_without_findings(dataset: Path, capsys):
+    code = run("audit", "--input", str(dataset), "--marker", MARKER,
+               "--glob", "a1.txt", "--json", "--strict")
+    assert code == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["files"] == 1
+    assert summary["records"] == 10
+    assert summary["empty_files"] == []
+    assert summary["duplicate_files"] == []
+    assert summary["duplicate_folders"] == []
+
+
 def test_reduce_dry_run_then_apply(dataset: Path, tmp_path: Path, capsys):
     out_dir = tmp_path / "reduced"
     code = run("reduce", "--input", str(dataset), "--output", str(out_dir),

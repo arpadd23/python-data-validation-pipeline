@@ -6,6 +6,11 @@ follow [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- `recpipe audit --json` prints counts and relative paths for empty files and
+  duplicate groups in a single JSON object.
+
 ## [0.1.1] — 2026-12-26
 
 Documentation and sample-data release. The package behaves exactly as in 0.1.0.
